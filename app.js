@@ -139,6 +139,7 @@
     const app = $('#app'); app.textContent = '';
     const max = UNITS.length * ACTS.length * 3, got = totalStars();
     const nameIn = h('input', { placeholder: tracking() ? 'Your name (first + last)' : 'Your name', value: S.name, maxlength: 24, 'aria-label': 'Your name' });
+    nameIn.addEventListener('input', () => { S.name = nameIn.value.trim(); save(); });
     nameIn.addEventListener('change', () => { S.name = nameIn.value.trim(); save(); topbar(); toast(S.name ? 'Hi, ' + S.name + '! 🎉' : 'Name cleared'); });
     app.append(
       h('section', { class: 'hero' },
