@@ -15,9 +15,12 @@
   /* ---------- teacher tracking (optional): sends answers to a Google Sheet, see tracker/README ---------- */
   const TRACK = (window.TRACK_URL || '').trim();
   function sid() { try { let i = localStorage.getItem('extra-wb-sid'); if (!i) { i = Math.random().toString(36).slice(2, 8); localStorage.setItem('extra-wb-sid', i); } return i; } catch (e) { return 'x'; } }
+  const tracking = () => !!TRACK || !!window.PE_SINK;
   function track(ev) {
-    if (!TRACK || !S.name) return;
+    if (!tracking() || !S.name) return;
     ev.name = S.name; ev.sid = sid();
+    if (window.PE_SINK) { try { window.PE_SINK(ev); } catch (e) {} }
+    if (!TRACK) return;
     try { fetch(TRACK, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(ev), keepalive: true }).catch(() => {}); } catch (e) {}
   }
 
@@ -97,9 +100,10 @@
   function route() {
     const p = location.hash.replace(/^#\/?/, '').split('/');
     window.scrollTo(0, 0);
+    if (p[0] === 'teacher') { if (window.PE_TEACHER && window.PE_IS_TEACHER) { topbar(); return window.PE_TEACHER($('#app')); } if (window.PE_READY === null && window.PE_SINK) { topbar(); $('#app').textContent = 'Connecting…'; return; } location.hash = '#/'; return; }
     if (p[0] === 'u' && UNITS[p[1] - 1]) {
       if (p[2] === 'a' && ACTS[p[3]]) {
-        if (TRACK && !S.name) { location.hash = '#/'; setTimeout(() => { toast('Write your name first 👆'); const n = $('.name-row input'); n && n.focus(); }, 150); return; }
+        if (tracking() && window.PE_READY !== false && !S.name && (TRACK || window.PE_READY)) { location.hash = '#/'; setTimeout(() => { toast('Write your name first 👆'); const n = $('.name-row input'); n && n.focus(); }, 150); return; }
         return play(+p[1] - 1, +p[3]);
       }
       return unitPage(+p[1] - 1);
@@ -113,6 +117,7 @@
     t.append(h('div', { class: 'in' },
       h('div', { class: 'logo', onclick: () => location.hash = '#/' }, h('i', null, 'play'), 'english'),
       h('div', { class: 'sp' }),
+      window.PE_IS_TEACHER ? h('button', { class: 'chip btn', onclick: () => location.hash = '#/teacher' }, '👩‍🏫 Students') : null,
       S.name ? h('span', { class: 'chip hide' }, '👋 ' + S.name) : null,
       h('span', { class: 'chip' }, '🔥 ', h('b', { id: 'streak' }, streak())),
       h('span', { class: 'chip xp', id: 'xpchip' }, '⚡ ', h('b', null, S.xp), ' XP · Lv ', level(S.xp)),
@@ -133,14 +138,14 @@
     topbar();
     const app = $('#app'); app.textContent = '';
     const max = UNITS.length * ACTS.length * 3, got = totalStars();
-    const nameIn = h('input', { placeholder: TRACK ? 'Your name (first + last)' : 'Your name', value: S.name, maxlength: 24, 'aria-label': 'Your name' });
+    const nameIn = h('input', { placeholder: tracking() ? 'Your name (first + last)' : 'Your name', value: S.name, maxlength: 24, 'aria-label': 'Your name' });
     nameIn.addEventListener('change', () => { S.name = nameIn.value.trim(); save(); topbar(); toast(S.name ? 'Hi, ' + S.name + '! 🎉' : 'Name cleared'); });
     app.append(
       h('section', { class: 'hero' },
         h('span', { class: 'stick s1' }, '🎬'), h('span', { class: 'stick s2' }, '⭐'), h('span', { class: 'stick s3' }, '💬'),
         h('h1', null, 'Play your', h('br'), 'English!'),
         h('p', null, '15 episodes. 75 games. Win stars, get XP, keep your streak alive.'),
-        h('div', { class: 'name-row' }, nameIn, TRACK ? h('span', { class: 'tag', style: 'align-self:center' }, '👀 Your teacher sees your answers') : null),
+        h('div', { class: 'name-row' }, nameIn, tracking() ? h('span', { class: 'tag', style: 'align-self:center' }, '👀 Your teacher sees your answers') : null),
         h('div', { class: 'meter' }, h('div', { class: 'l' }, h('span', null, '⭐ Stars collected'), h('span', null, got + ' / ' + max)), h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.max(got / max * 100, 3) + '%' })))),
       h('div', { class: 'grid' }, UNITS.map((u, i) => {
         const g = ACTS.reduce((s, a) => s + stars(i, a.k), 0), full = g === ACTS.length * 3;
@@ -151,13 +156,13 @@
       })),
       h('div', { class: 'share' }, h('div', null, h('h3', null, 'Send your results to your teacher'), h('p', null, 'Copy your score card and paste it in the chat.')),
         h('button', { class: 'go', onclick: copyReport }, '📋 Copy my results'),
-        h('button', { class: 'go', onclick: () => { if (confirm('Delete all your progress on this device?')) { S = { v: 1, name: '', xp: 0, best: {}, sound: true, days: [] }; save(); home(); } } }, '🗑 Reset')));
+        h('button', { class: 'go', onclick: e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to delete everything'; setTimeout(() => { delete b.dataset.sure; b.textContent = '🗑 Reset'; }, 3500); return; } S = { v: 1, name: '', xp: 0, best: {}, sound: true, days: [] }; save(); home(); } }, '🗑 Reset')));
   }
   function copyReport() {
     const lines = ['Play English workbook — ' + (S.name || 'student'), 'XP: ' + S.xp + ' · Stars: ' + totalStars() + '/' + UNITS.length * 15, ''];
     UNITS.forEach((u, i) => lines.push('Ep ' + (i + 1) + ' ' + u.title + ': ' + ACTS.map(a => starStr(stars(i, a.k))).join(' ')));
     const t = lines.join('\n');
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied! Paste it to your teacher 📋'), () => { prompt('Copy this:', t); });
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied! Paste it to your teacher 📋'), () => { const ta = h('textarea', { readonly: true, style: 'width:100%;min-height:140px;margin-top:12px;border:3px solid #111;border-radius:14px;padding:10px;font:14px monospace' }); ta.value = t; $('.share').append(ta); ta.focus(); ta.select(); toast('Select all and copy'); });
   }
 
   function unitPage(i) {
@@ -301,7 +306,7 @@
       const score = A.k === 'words' ? correct / total : correct / qs.length;
       const n = score >= .9 ? 3 : score >= .6 ? 2 : score >= .3 ? 1 : 0, k = ui + '-' + A.k, prev = S.best[k] || 0;
       if (n > prev) S.best[k] = n; touchDay();
-      track({ type: 'finish', unit: 'Ep ' + (ui + 1) + ' ' + u.title, act: A.t, score: Math.round(score * 100), stars: n });
+      track({ type: 'finish', unit: 'Ep ' + (ui + 1) + ' ' + u.title, act: A.t, score: Math.round(score * 100), stars: n, xp: S.xp + n * 10, total: Object.values(S.best).reduce((a, b) => a + b, 0) });
       const bonus = n * 10; S.xp += bonus; gained += bonus; save(); topbar();
       sWIN(); setTimeout(() => confetti(160), 100); setTimeout(() => confetti(80, innerWidth * .2, innerHeight * .5), 400); setTimeout(() => confetti(80, innerWidth * .8, innerHeight * .5), 600);
       const titles = ['Keep going!', 'Good job!', 'Great work!', 'LEGENDARY!'];
@@ -316,8 +321,12 @@
           nextAi != null ? h('button', { class: 'go', onclick: () => location.hash = '#/u/' + (ui + 1) + '/a/' + nextAi }, ACTS[nextAi].ic + ' ' + ACTS[nextAi].t + ' →') : h('button', { class: 'go', onclick: () => location.hash = '#/u/' + (ui + 1) }, 'Episode menu →'))));
       if (n === 3) toast('3 stars! ⭐⭐⭐');
     }
+    track({ type: 'start', unit: 'Ep ' + (ui + 1) + ' ' + u.title, act: A.t });
     progress(0); show();
   }
 
+  window.PE = { h, $, toast, colorOf, UNITS, ACTS, getName: () => S.name, setName: n => { S.name = n; save(); topbar(); } };
+  addEventListener('pe-ready', () => { const hs = location.hash; topbar(); if (/^#\/?$|^$/.test(hs)) home(); else if (/^#\/teacher/.test(hs)) route(); });
   touchDay(); route();
+  setTimeout(() => track({ type: 'open' }), 0);
 })();
