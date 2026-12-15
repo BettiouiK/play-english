@@ -154,8 +154,8 @@
           h('span', { class: 'n' }, 'EPISODE ' + (i + 1)), h('span', { class: 'em' }, u.emoji), h('h3', null, u.title), h('span', { class: 'g' }, u.grammar.join(' · ')),
           h('span', { class: 'stars' }, h('div', { class: 'bar sm', style: 'flex:1;background:#fff' }, h('i', { style: 'width:' + g / (ACTS.length * 3) * 100 + '%' })), g + '/' + ACTS.length * 3 + ' ⭐'));
       })),
-      h('div', { class: 'share' }, h('div', null, h('h3', null, 'Send your results to your teacher'), h('p', null, 'Copy your score card and paste it in the chat.')),
-        h('button', { class: 'go', onclick: copyReport }, '📋 Copy my results'),
+      h('div', { class: 'share' }, tracking() ? h('div', null, h('h3', null, 'Your teacher sees your results'), h('p', null, 'Finish a game and it is sent automatically.')) : h('div', null, h('h3', null, 'Send your results to your teacher'), h('p', null, 'Copy your score card and paste it in the chat.')),
+        tracking() ? null : h('button', { class: 'go', onclick: copyReport }, '📋 Copy my results'),
         h('button', { class: 'go', onclick: e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to delete everything'; setTimeout(() => { delete b.dataset.sure; b.textContent = '🗑 Reset'; }, 3500); return; } S = { v: 1, name: '', xp: 0, best: {}, sound: true, days: [] }; save(); home(); } }, '🗑 Reset')));
   }
   function copyReport() {
